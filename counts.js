@@ -1,14 +1,49 @@
-// Aggregate library navigation only. Never read search parameters or fragments.
+// Aggregate navigation and optional self-reports. Never read search parameters or fragments.
 (() => {
   if (location.origin !== 'https://marroccofella.github.io' ||
       navigator.globalPrivacyControl || navigator.doNotTrack === '1' || navigator.webdriver) return;
   const known = new Set(['library','skills','42','games','ateroids','jacko','britannic-atlas','cosy-file-detection','manxer-radio','manx-sailings']);
+  const endpoint='https://42.uk/library-count.php';
+  const options={method:'POST',mode:'cors',credentials:'omit',referrerPolicy:'no-referrer',redirect:'error'};
   function send(type, name) {
-    fetch('https://42.uk/library-count.php', {
-      method:'POST', mode:'cors', credentials:'omit', referrerPolicy:'no-referrer',
+    fetch(endpoint,{...options,
       keepalive:true, body:type+':'+name
     }).catch(()=>{});
   }
+  const panel=document.querySelector('#installed');
+  const button=panel?.querySelector('#confirm-install');
+  const result=panel?.querySelector('#install-result');
+  function setupConfirmation(){
+    if(!button || !result) return;
+    const key='momm-reported';
+    try{ if(localStorage.getItem(key)) return; }catch{}
+    panel.hidden=false;
+    button.addEventListener('click',async event=>{
+      if(!event.isTrusted || button.disabled) return;
+      button.disabled=true;
+      result.textContent='Sending…';
+      try{
+        const response=await fetch(endpoint,{...options,
+          signal:AbortSignal.timeout(10000), body:'confirm:momm'
+        });
+        if(response.status===205){
+          result.textContent='Privacy preference respected. Nothing recorded.';
+          return;
+        }
+        if(response.status===503){
+          result.textContent='Service unavailable. Delivery uncertain.';
+          return;
+        }
+        if(response.status!==204) throw Error();
+        try{ localStorage.setItem(key,'yes'); }catch{}
+        result.textContent='Thanks for reporting a successful install.';
+      }catch{
+        result.textContent='Could not confirm delivery. Your installation is unaffected.';
+        // A lost response may still have been counted.
+      }
+    });
+  }
+  setupConfirmation();
   let visible = false;
   function shown() {
     if (visible || document.visibilityState !== 'visible') return;
